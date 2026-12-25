@@ -136,18 +136,16 @@ def test_new_input_after_timeout_resumes(d, clock):
 # --- run ---
 
 
-def test_queued_actions_run_before_walking(clock):
+def test_queued_action_runs_before_walking(clock):
     d = RobotDriver(None)
-    d.crawler = FakeCrawler(driver=d, stop_after=3)
+    d.crawler = FakeCrawler(driver=d, stop_after=2)
     d.drive(0.0, 1.0)
     d.action("wave")
-    d.action("dance")
 
     d.run()
 
-    assert d.crawler.calls[:3] == [
+    assert d.crawler.calls[:2] == [
         ("do_action", "wave", 1, RobotDriver.ACTION_SPEED),
-        ("do_action", "dance", 1, RobotDriver.ACTION_SPEED),
         ("do_action", "forward", 1, RobotDriver.SPEED_MAX),
     ]
 
@@ -162,15 +160,72 @@ def test_sits_when_stopped(clock):
     assert d.crawler.calls[-1] == ("do_step", "sit", 40)
 
 
-def test_sits_even_if_an_action_crashes(clock):
+def test_sits_even_if_walking_crashes(clock):
     d = RobotDriver(None)
-    d.crawler = FakeCrawler(driver=d, fail_on="wave")
-    d.action("wave")
+    d.crawler = FakeCrawler(driver=d, fail_on="forward")
+    d.drive(0.0, 1.0)
 
     with pytest.raises(RuntimeError):
         d.run()
 
     assert d.crawler.calls == [("do_step", "sit", 40)]
+
+
+def test_failed_action_is_skipped_not_fatal(clock):
+    d = RobotDriver(None)
+    d.crawler = FakeCrawler(driver=d, stop_after=1, fail_on="moonwalk")
+    d.action("moonwalk")
+    d.drive(0.0, 1.0)
+
+    d.run()
+
+    assert d.crawler.calls[0] == ("do_action", "forward", 1, RobotDriver.SPEED_MAX)
+
+
+# --- action queue: repeats are dropped ---
+
+
+def test_only_one_action_waits_in_line(d):
+    for _ in range(30):  # e.g. a held key auto-repeating
+        d.action("wave")
+    d.action("dance")
+    assert d.actions.qsize() == 1
+    assert d.actions.get_nowait() == "wave"
+
+
+def test_repeat_of_running_action_is_ignored(d):
+    d.current_action = "wave"
+    d.action("wave")
+    assert d.actions.empty()
+
+
+# --- drive: bad numbers ---
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), "fast", None])
+def test_junk_input_counts_as_centred(d, bad):
+    d.drive(bad, bad)
+    assert d._choose_move() is None
+
+
+# --- resting when idle ---
+
+
+def test_sits_after_idle_then_not_again(clock):
+    d = RobotDriver(None)
+    d.crawler = FakeCrawler(driver=d)
+    clock.now += RobotDriver.IDLE_SIT + 1
+    d._rest_if_idle()
+    d._rest_if_idle()
+    assert d.crawler.calls == [("do_step", "sit", 40)]
+
+
+def test_no_idle_sit_while_recently_moved(clock):
+    d = RobotDriver(None)
+    d.crawler = FakeCrawler(driver=d)
+    clock.now += RobotDriver.IDLE_SIT - 1
+    d._rest_if_idle()
+    assert d.crawler.calls == []
 
 
 def test_start_and_stop_with_real_thread():

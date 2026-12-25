@@ -2,3 +2,11 @@
 # picrawler is installed as a library on the Pi; driver is a module in this folder.
 known-third-party = ["picrawler"]
 known-first-party = ["driver"]
+
+[lint.per-file-ignores]
+# Hardware/optional-feature edges deliberately catch everything: a missing camera
+# or flaky ADC must never take the robot down. web.py raises ValueError on purpose
+# because the handler maps every ValueError to HTTP 400.
+"demo.py" = ["BLE001", "S110"]
+"driver.py" = ["BLE001"]
+"web.py" = ["BLE001", "TRY004"]

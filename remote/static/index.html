@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>PiCrawler Remote</title>
+<style>
+  :root { --bg:#111418; --panel:#1b2027; --text:#e8ecf1; --muted:#8b96a5; --accent:#4cc38a; --warn:#e5a50a; --bad:#e5484d; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 system-ui, sans-serif; }
+  main { max-width:960px; margin:0 auto; padding:16px; display:grid; gap:16px; }
+  header { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; }
+  h1 { font-size:18px; margin:0 auto 0 0; }
+  .pill { background:var(--panel); border-radius:999px; padding:4px 12px; color:var(--muted); font-size:13px; }
+  .pill b { color:var(--text); font-weight:600; }
+  .ok { color:var(--accent) !important; } .warn { color:var(--warn) !important; } .bad { color:var(--bad) !important; }
+  .video { position:relative; background:#000; border-radius:12px; overflow:hidden; aspect-ratio:4/3; }
+  .video img { width:100%; height:100%; object-fit:contain; display:block; }
+  .video p { position:absolute; inset:0; margin:auto; height:1.4em; text-align:center; color:var(--muted); }
+  .controls { display:grid; grid-template-columns:auto 1fr; gap:16px; align-items:center; }
+  .pad { display:grid; grid-template-columns:repeat(3,64px); grid-template-rows:repeat(3,64px); gap:6px; }
+  button { background:var(--panel); color:var(--text); border:1px solid #2a313b; border-radius:10px; font:inherit; cursor:pointer; touch-action:none; user-select:none; -webkit-user-select:none; }
+  button:active, button.on { background:#25303b; border-color:var(--accent); }
+  .pad button { font-size:22px; }
+  .actions { display:flex; flex-wrap:wrap; gap:8px; }
+  .actions button { padding:10px 14px; }
+  .help { color:var(--muted); font-size:13px; }
+  kbd { background:var(--panel); border-radius:4px; padding:0 5px; font:12px ui-monospace, monospace; }
+  @media (max-width:560px) { .controls { grid-template-columns:1fr; justify-items:center; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>PiCrawler Remote</h1>
+    <span class="pill">link <b id="link">…</b></span>
+    <span class="pill">input <b id="input">keys / buttons</b></span>
+    <span class="pill">battery <b id="battery">—</b></span>
+    <span class="pill">robot <b id="robot">—</b></span>
+  </header>
+
+  <div class="video">
+    <img id="video" alt="Camera" src="/video">
+    <p id="novideo" hidden>No camera stream</p>
+  </div>
+
+  <div class="controls">
+    <div class="pad">
+      <span></span><button data-dir="0,1" aria-label="Forward">▲</button><span></span>
+      <button data-dir="-1,0" aria-label="Turn left">◀</button><span></span><button data-dir="1,0" aria-label="Turn right">▶</button>
+      <span></span><button data-dir="0,-1" aria-label="Backward">▼</button><span></span>
+    </div>
+    <div>
+      <div class="actions">
+        <button data-action="stand">✕ Stand</button>
+        <button data-action="sit">○ Sit</button>
+        <button data-action="wave">△ Wave</button>
+        <button data-action="dance">□ Dance</button>
+        <button data-action="look left">L1 Look left</button>
+        <button data-action="look right">R1 Look right</button>
+        <button data-action="push up">Push up</button>
+      </div>
+      <p class="help">
+        Hold <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrows to walk · <kbd>1</kbd>–<kbd>7</kbd> for moves.<br>
+        Gamepad: left stick walks, face buttons and L1/R1 do moves. A browser gamepad needs this page
+        opened as <kbd>http://localhost:8000</kbd> through an SSH tunnel; a controller paired to the Pi works anywhere.
+      </p>
+    </div>
+  </div>
+</main>
+
+<script>
+const ACTIONS = ["stand", "sit", "wave", "dance", "look left", "look right", "push up"];
+// Standard gamepad mapping: 0 Cross, 1 Circle, 2 Square, 3 Triangle, 4 L1, 5 R1
+const PAD_ACTIONS = { 0: "stand", 1: "sit", 3: "wave", 2: "dance", 4: "look left", 5: "look right" };
+const KEY_DIRS = { w: [0, 1], arrowup: [0, 1], s: [0, -1], arrowdown: [0, -1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
+
+const held = new Set();          // keyboard / on-screen directions currently held
+const padPrev = {};              // gamepad button state, for edge detection
+const $ = (id) => document.getElementById(id);
+
+function post(path, body) {
+  return fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+}
+function act(name) { post("/action", { name }).catch(() => {}); }
+
+// --- keyboard ---
+addEventListener("keydown", (e) => {
+  const k = e.key.toLowerCase();
+  if (KEY_DIRS[k]) { held.add(k); e.preventDefault(); return; }
+  if (!e.repeat && /^[1-7]$/.test(k)) act(ACTIONS[Number(k) - 1]);  // ignore auto-repeat
+});
+addEventListener("keyup", (e) => held.delete(e.key.toLowerCase()));
+addEventListener("blur", () => held.clear());
+
+// --- on-screen buttons (mouse and touch) ---
+for (const b of document.querySelectorAll("[data-dir]")) {
+  const id = "btn:" + b.dataset.dir;
+  const on = (e) => { e.preventDefault(); held.add(id); b.classList.add("on"); };
+  const off = () => { held.delete(id); b.classList.remove("on"); };
+  b.addEventListener("pointerdown", on);
+  for (const ev of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(ev, off);
+}
+for (const b of document.querySelectorAll("[data-action]")) b.addEventListener("click", () => act(b.dataset.action));
+
+function heldVector() {
+  let x = 0, y = 0;
+  for (const k of held) {
+    const [dx, dy] = k.startsWith("btn:") ? k.slice(4).split(",").map(Number) : KEY_DIRS[k];
+    x += dx; y += dy;
+  }
+  return [Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y))];
+}
+
+// --- gamepad (browser) ---
+function readGamepad() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  const gp = [...pads].find((p) => p && p.connected);
+  if (!gp) return null;
+  gp.buttons.forEach((btn, i) => {
+    if (btn.pressed && !padPrev[i] && PAD_ACTIONS[i]) act(PAD_ACTIONS[i]);
+    padPrev[i] = btn.pressed;
+  });
+  return { name: gp.id, x: gp.axes[0] || 0, y: -(gp.axes[1] || 0) };  // stick up is negative
+}
+
+// --- send loop: the stream of /drive updates is the robot's dead-man switch ---
+// Only send while something is pushed, plus one "stop" on release, so a
+// controller paired to the Pi can drive at the same time without a tug-of-war.
+let wasActive = false, piPad = null;
+setInterval(async () => {
+  const gp = readGamepad();
+  let [x, y] = heldVector();
+  if (gp && x === 0 && y === 0) { x = gp.x; y = gp.y; }
+  $("input").textContent = gp ? gp.name.replace(/\s*\(.*$/, "").slice(0, 28)
+                         : piPad ? "Pi: " + piPad : "keys / buttons";
+  const active = Math.abs(x) > 0.1 || Math.abs(y) > 0.1;
+  if (active || wasActive) post("/drive", active ? { x, y } : { x: 0, y: 0 }).catch(() => {});
+  wasActive = active;
+}, 100);
+
+// --- status ---
+async function refreshStatus() {
+  const link = $("link");
+  try {
+    const s = await (await fetch("/status")).json();
+    const v = s.battery;
+    const bat = $("battery");
+    if (v == null || v < 1) { bat.textContent = "—"; bat.className = ""; }
+    else { bat.textContent = v.toFixed(2) + " V"; bat.className = v > 7.2 ? "ok" : v > 6.6 ? "warn" : "bad"; }
+    $("robot").textContent = s.action ? s.action + "…" : s.sitting ? "sitting" : "ready";
+    piPad = s.controller ? s.controller_name : null;
+    if (!s.camera) showNoVideo();
+    link.textContent = "connected"; link.className = "ok";
+  } catch { link.textContent = "lost"; link.className = "bad"; }
+}
+setInterval(refreshStatus, 2000); refreshStatus();
+
+// --- video: retry if the stream drops ---
+function showNoVideo() { $("novideo").hidden = false; }
+$("video").addEventListener("load", () => { $("novideo").hidden = true; });
+$("video").addEventListener("error", () => {
+  showNoVideo();
+  setTimeout(() => { $("video").src = "/video?" + Date.now(); }, 3000);
+});
+</script>
+</body>
+</html>
