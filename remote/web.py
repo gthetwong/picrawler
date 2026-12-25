@@ -20,7 +20,16 @@ from pathlib import Path
 
 STATIC = Path(__file__).parent / "static"
 CAMERA_URL = "http://127.0.0.1:9000/mjpg"
-ACTIONS = {"stand", "sit", "wave", "dance", "push up", "look left", "look right"}
+ACTIONS = {
+    "stop",
+    "stand",
+    "sit",
+    "wave",
+    "dance",
+    "push up",
+    "look left",
+    "look right",
+}
 MAX_BODY = 1024
 
 

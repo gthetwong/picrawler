@@ -2,78 +2,128 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
 <title>PiCrawler Remote</title>
 <style>
-  :root { --bg:#111418; --panel:#1b2027; --text:#e8ecf1; --muted:#8b96a5; --accent:#4cc38a; --warn:#e5a50a; --bad:#e5484d; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 system-ui, sans-serif; }
-  main { max-width:960px; margin:0 auto; padding:16px; display:grid; gap:16px; }
-  header { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; }
-  h1 { font-size:18px; margin:0 auto 0 0; }
-  .pill { background:var(--panel); border-radius:999px; padding:4px 12px; color:var(--muted); font-size:13px; }
-  .pill b { color:var(--text); font-weight:600; }
-  .ok { color:var(--accent) !important; } .warn { color:var(--warn) !important; } .bad { color:var(--bad) !important; }
-  .video { position:relative; background:#000; border-radius:12px; overflow:hidden; aspect-ratio:4/3; }
-  .video img { width:100%; height:100%; object-fit:contain; display:block; }
-  .video p { position:absolute; inset:0; margin:auto; height:1.4em; text-align:center; color:var(--muted); }
-  .controls { display:grid; grid-template-columns:auto 1fr; gap:16px; align-items:center; }
-  .pad { display:grid; grid-template-columns:repeat(3,64px); grid-template-rows:repeat(3,64px); gap:6px; }
-  button { background:var(--panel); color:var(--text); border:1px solid #2a313b; border-radius:10px; font:inherit; cursor:pointer; touch-action:none; user-select:none; -webkit-user-select:none; }
-  button:active, button.on { background:#25303b; border-color:var(--accent); }
-  .pad button { font-size:22px; }
-  .actions { display:flex; flex-wrap:wrap; gap:8px; }
-  .actions button { padding:10px 14px; }
-  .help { color:var(--muted); font-size:13px; }
-  kbd { background:var(--panel); border-radius:4px; padding:0 5px; font:12px ui-monospace, monospace; }
-  @media (max-width:560px) { .controls { grid-template-columns:1fr; justify-items:center; } }
+  :root {
+    --glass: rgba(16, 20, 26, 0.55);
+    --glass-strong: rgba(16, 20, 26, 0.72);
+    --edge: rgba(255, 255, 255, 0.14);
+    --text: #f1f4f8; --muted: #a9b3c1;
+    --ok: #4cc38a; --warn: #e5a50a; --bad: #e5484d;
+    --gap: max(12px, env(safe-area-inset-left));
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: var(--text);
+               font: 14px/1.35 system-ui, sans-serif; }
+
+  /* Full-screen video behind everything */
+  #video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  #novideo { position: fixed; inset: 0; margin: auto; height: 1.4em; text-align: center; color: var(--muted); }
+
+  .glass { background: var(--glass); border: 1px solid var(--edge); border-radius: 14px;
+           backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+
+  /* Top status bar */
+  .top { position: fixed; top: var(--gap); left: var(--gap); right: var(--gap);
+         display: flex; flex-wrap: wrap; gap: 8px; align-items: center; pointer-events: none; }
+  .top > * { pointer-events: auto; }
+  .chip { padding: 6px 12px; display: flex; gap: 8px; align-items: center; white-space: nowrap; }
+  .chip .label { color: var(--muted); font-size: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .spacer { flex: 1; }
+
+  /* Battery bar */
+  .battery { display: flex; align-items: center; gap: 8px; }
+  .cell { position: relative; width: 64px; height: 18px; border: 2px solid var(--text); border-radius: 4px; padding: 2px; }
+  .cell::after { content: ""; position: absolute; right: -6px; top: 4px; width: 3px; height: 6px;
+                 background: var(--text); border-radius: 0 2px 2px 0; }
+  .fill { height: 100%; width: 0%; border-radius: 1px; background: var(--muted); transition: width .6s, background .6s; }
+  .volts { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); min-width: 4.5em; }
+
+  /* Bottom controls */
+  .bottom { position: fixed; left: var(--gap); right: var(--gap); bottom: max(12px, env(safe-area-inset-bottom));
+            display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; pointer-events: none; }
+  .bottom > * { pointer-events: auto; }
+  .pad { display: grid; grid-template-columns: repeat(3, 60px); grid-template-rows: repeat(3, 60px); gap: 6px; padding: 8px; }
+  .actions { display: grid; grid-template-columns: repeat(2, minmax(108px, auto)); gap: 6px; padding: 8px; }
+
+  button { background: rgba(255,255,255,0.08); color: var(--text); border: 1px solid var(--edge); border-radius: 10px;
+           font: inherit; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; padding: 9px 12px; }
+  button:hover { background: rgba(255,255,255,0.14); }
+  button:active, button.on { background: rgba(76,195,138,0.28); border-color: var(--ok); }
+  .pad button { font-size: 20px; padding: 0; }
+  .actions button { text-align: left; }
+  .actions .glyph { display: inline-block; width: 2.2em; color: var(--muted); }
+  button.stop { grid-column: 1 / -1; background: rgba(229,72,77,0.28); border-color: rgba(229,72,77,0.6); text-align: center; font-weight: 600; }
+  button.stop:hover { background: rgba(229,72,77,0.42); }
+
+  .help-btn { width: 34px; height: 34px; padding: 0; border-radius: 50%; }
+  .help { position: fixed; top: 64px; right: var(--gap); max-width: 340px; padding: 12px 14px; color: var(--muted);
+          background: var(--glass-strong); }
+  .help b { color: var(--text); }
+  kbd { background: rgba(255,255,255,0.12); border-radius: 4px; padding: 0 5px; font: 12px ui-monospace, monospace; color: var(--text); }
+
+  /* Narrow screens: tighter controls */
+  @media (max-width: 600px) {
+    .bottom { flex-direction: column; align-items: stretch; }
+    .actions { grid-template-columns: repeat(4, minmax(0, 1fr)); order: -1; }
+    .actions button { padding: 8px 4px; font-size: 12px; text-align: center; }
+    .actions .glyph { display: none; }
+    .pad { align-self: flex-start; grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 56px); }
+    .chip .label { display: none; }
+  }
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <h1>PiCrawler Remote</h1>
-    <span class="pill">link <b id="link">…</b></span>
-    <span class="pill">input <b id="input">keys / buttons</b></span>
-    <span class="pill">battery <b id="battery">—</b></span>
-    <span class="pill">robot <b id="robot">—</b></span>
-  </header>
+  <img id="video" alt="" src="/video">
+  <p id="novideo" hidden>No camera stream</p>
 
-  <div class="video">
-    <img id="video" alt="Camera" src="/video">
-    <p id="novideo" hidden>No camera stream</p>
+  <div class="top">
+    <div class="glass chip" title="Connection to the robot"><span class="dot" id="linkdot"></span><span id="link">connecting…</span></div>
+    <div class="glass chip"><span class="label">input</span><span id="input">keys / buttons</span></div>
+    <div class="glass chip"><span class="label">robot</span><span id="robot">—</span></div>
+    <span class="spacer"></span>
+    <div class="glass chip battery" title="Battery">
+      <div class="cell"><div class="fill" id="fill"></div></div>
+      <span class="volts" id="volts">—</span>
+    </div>
+    <button class="glass help-btn" id="helpbtn" aria-label="Help">?</button>
   </div>
 
-  <div class="controls">
-    <div class="pad">
+  <div class="glass help" id="help" hidden>
+    <b>Walk:</b> hold <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows, the pad, or the left stick.<br>
+    <b>Moves:</b> <kbd>1</kbd>–<kbd>7</kbd>, the buttons, or the controller face buttons and L1/R1.<br>
+    <b>Stop a move:</b> <kbd>Space</kbd>/<kbd>Esc</kbd>, Options, or push the stick.<br><br>
+    A gamepad on this computer needs the page opened as <kbd>http://localhost:8000</kbd> through
+    <kbd>ssh -L 8000:localhost:8000 crawler</kbd>. A controller paired to the Pi works anywhere.
+  </div>
+
+  <div class="bottom">
+    <div class="glass pad">
       <span></span><button data-dir="0,1" aria-label="Forward">▲</button><span></span>
       <button data-dir="-1,0" aria-label="Turn left">◀</button><span></span><button data-dir="1,0" aria-label="Turn right">▶</button>
       <span></span><button data-dir="0,-1" aria-label="Backward">▼</button><span></span>
     </div>
-    <div>
-      <div class="actions">
-        <button data-action="stand">✕ Stand</button>
-        <button data-action="sit">○ Sit</button>
-        <button data-action="wave">△ Wave</button>
-        <button data-action="dance">□ Dance</button>
-        <button data-action="look left">L1 Look left</button>
-        <button data-action="look right">R1 Look right</button>
-        <button data-action="push up">Push up</button>
-      </div>
-      <p class="help">
-        Hold <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrows to walk · <kbd>1</kbd>–<kbd>7</kbd> for moves.<br>
-        Gamepad: left stick walks, face buttons and L1/R1 do moves. A browser gamepad needs this page
-        opened as <kbd>http://localhost:8000</kbd> through an SSH tunnel; a controller paired to the Pi works anywhere.
-      </p>
+    <div class="glass actions">
+      <button data-action="wave"><span class="glyph">△</span>Wave</button>
+      <button data-action="dance"><span class="glyph">□</span>Dance</button>
+      <button data-action="stand"><span class="glyph">✕</span>Stand</button>
+      <button data-action="sit"><span class="glyph">○</span>Sit</button>
+      <button data-action="look left"><span class="glyph">L1</span>Look left</button>
+      <button data-action="look right"><span class="glyph">R1</span>Look right</button>
+      <button data-action="push up"><span class="glyph">7</span>Push up</button>
+      <button data-action="stop" class="stop">■ Stop move</button>
     </div>
   </div>
-</main>
 
 <script>
-const ACTIONS = ["stand", "sit", "wave", "dance", "look left", "look right", "push up"];
-// Standard gamepad mapping: 0 Cross, 1 Circle, 2 Square, 3 Triangle, 4 L1, 5 R1
-const PAD_ACTIONS = { 0: "stand", 1: "sit", 3: "wave", 2: "dance", 4: "look left", 5: "look right" };
+const KEY_ACTIONS = { 1: "wave", 2: "dance", 3: "stand", 4: "sit", 5: "look left", 6: "look right", 7: "push up" };
+// Standard gamepad mapping: 0 Cross, 1 Circle, 2 Square, 3 Triangle, 4 L1, 5 R1, 9 Options
+const PAD_ACTIONS = { 0: "stand", 1: "sit", 2: "dance", 3: "wave", 4: "look left", 5: "look right", 9: "stop" };
 const KEY_DIRS = { w: [0, 1], arrowup: [0, 1], s: [0, -1], arrowdown: [0, -1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
+// 2S Li-ion: ~6.6V is empty enough to charge, 8.4V is full. Roughly linear is close enough for a bar.
+const V_EMPTY = 6.6, V_FULL = 8.4;
 
 const held = new Set();          // keyboard / on-screen directions currently held
 const padPrev = {};              // gamepad button state, for edge detection
@@ -88,7 +138,9 @@ function act(name) { post("/action", { name }).catch(() => {}); }
 addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
   if (KEY_DIRS[k]) { held.add(k); e.preventDefault(); return; }
-  if (!e.repeat && /^[1-7]$/.test(k)) act(ACTIONS[Number(k) - 1]);  // ignore auto-repeat
+  if (e.repeat) return;  // ignore auto-repeat for one-shot moves
+  if (k === " " || k === "escape") { act("stop"); e.preventDefault(); }
+  else if (KEY_ACTIONS[k]) act(KEY_ACTIONS[k]);
 });
 addEventListener("keyup", (e) => held.delete(e.key.toLowerCase()));
 addEventListener("blur", () => held.clear());
@@ -102,6 +154,8 @@ for (const b of document.querySelectorAll("[data-dir]")) {
   for (const ev of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(ev, off);
 }
 for (const b of document.querySelectorAll("[data-action]")) b.addEventListener("click", () => act(b.dataset.action));
+
+$("helpbtn").addEventListener("click", () => { $("help").hidden = !$("help").hidden; });
 
 function heldVector() {
   let x = 0, y = 0;
@@ -128,7 +182,7 @@ function readGamepad() {
 // Only send while something is pushed, plus one "stop" on release, so a
 // controller paired to the Pi can drive at the same time without a tug-of-war.
 let wasActive = false, piPad = null;
-setInterval(async () => {
+setInterval(() => {
   const gp = readGamepad();
   let [x, y] = heldVector();
   if (gp && x === 0 && y === 0) { x = gp.x; y = gp.y; }
@@ -139,28 +193,36 @@ setInterval(async () => {
   wasActive = active;
 }, 100);
 
-// --- status ---
+// --- status: link, robot state, battery ---
+function setLink(ok) {
+  $("link").textContent = ok ? "connected" : "lost";
+  $("linkdot").style.background = ok ? "var(--ok)" : "var(--bad)";
+}
+function setBattery(v) {
+  const fill = $("fill"), volts = $("volts");
+  if (v == null || v < 1) { fill.style.width = "0%"; volts.textContent = "—"; return; }
+  const pct = Math.round(Math.max(0, Math.min(1, (v - V_EMPTY) / (V_FULL - V_EMPTY))) * 100);
+  fill.style.width = pct + "%";
+  fill.style.background = pct > 40 ? "var(--ok)" : pct > 15 ? "var(--warn)" : "var(--bad)";
+  volts.textContent = `${pct}% · ${v.toFixed(2)}V`;
+}
 async function refreshStatus() {
-  const link = $("link");
   try {
     const s = await (await fetch("/status")).json();
-    const v = s.battery;
-    const bat = $("battery");
-    if (v == null || v < 1) { bat.textContent = "—"; bat.className = ""; }
-    else { bat.textContent = v.toFixed(2) + " V"; bat.className = v > 7.2 ? "ok" : v > 6.6 ? "warn" : "bad"; }
+    setBattery(s.battery);
     $("robot").textContent = s.action ? s.action + "…" : s.sitting ? "sitting" : "ready";
     piPad = s.controller ? s.controller_name : null;
-    if (!s.camera) showNoVideo();
-    link.textContent = "connected"; link.className = "ok";
-  } catch { link.textContent = "lost"; link.className = "bad"; }
+    if (!s.camera) $("novideo").hidden = false;
+    setLink(true);
+  } catch { setLink(false); }
 }
-setInterval(refreshStatus, 2000); refreshStatus();
+setInterval(refreshStatus, 1000); refreshStatus();
 
 // --- video: retry if the stream drops ---
-function showNoVideo() { $("novideo").hidden = false; }
-$("video").addEventListener("load", () => { $("novideo").hidden = true; });
+$("video").addEventListener("load", () => { $("novideo").hidden = true; $("video").style.visibility = ""; });
 $("video").addEventListener("error", () => {
-  showNoVideo();
+  $("novideo").hidden = false;
+  $("video").style.visibility = "hidden";  // no broken-image icon
   setTimeout(() => { $("video").src = "/video?" + Date.now(); }, 3000);
 });
 </script>

@@ -19,6 +19,7 @@ BUTTON_ACTIONS = {
     "BTN_WEST": "dance",  # Square
     "BTN_TL": "look left",  # L1
     "BTN_TR": "look right",  # R1
+    "BTN_START": "stop",  # Options: cancel the current move
 }
 
 RESEND_EVERY = 0.1

@@ -185,12 +185,12 @@ def test_failed_action_is_skipped_not_fatal(clock):
 # --- action queue: repeats are dropped ---
 
 
-def test_only_one_action_waits_in_line(d):
+def test_only_latest_action_waits_in_line(d):
     for _ in range(30):  # e.g. a held key auto-repeating
         d.action("wave")
     d.action("dance")
     assert d.actions.qsize() == 1
-    assert d.actions.get_nowait() == "wave"
+    assert d.actions.get_nowait() == "dance"
 
 
 def test_repeat_of_running_action_is_ignored(d):
@@ -236,3 +236,85 @@ def test_start_and_stop_with_real_thread():
 
     assert not d.thread.is_alive()
     assert d.crawler.calls == [("do_step", "sit", 40)]
+
+
+# --- cancelling a long move ---
+
+
+class MoveList(dict):
+    """Like the library's MoveList: indexing an unknown move is AttributeError."""
+
+    def __getitem__(self, name):
+        if name not in self:
+            raise AttributeError(name)
+        return dict.__getitem__(self, name)
+
+
+class FramedCrawler:
+    """A crawler whose moves are lists of frames, like the real library.
+
+    `on_step(n)` runs after the n-th do_step, so a test can press buttons
+    part-way through a move.
+    """
+
+    def __init__(self, driver, on_step=None):
+        self.driver = driver
+        self.on_step = on_step
+        self.stand_position = 0
+        self.move_list = MoveList(
+            dance=[f"dance{i}" for i in range(10)], wave=["w0", "w1"]
+        )
+        self.steps = []
+
+    def do_step(self, frame, speed):
+        self.steps.append(frame)
+        if self.on_step:
+            self.on_step(len(self.steps))
+
+    def do_action(self, name, step, speed):
+        raise AssertionError("moves should be stepped frame by frame")
+
+
+def test_move_runs_every_frame(clock):
+    d = RobotDriver(None)
+    d.crawler = FramedCrawler(d)
+    d._run_action("wave")
+    assert d.crawler.steps == ["w0", "w1"]
+
+
+def test_stop_cancels_between_frames_then_stands(clock):
+    d = RobotDriver(None)
+    d.crawler = FramedCrawler(d, on_step=lambda n: n == 3 and d.action("stop"))
+    d._run_action("dance")
+    assert d.crawler.steps == ["dance0", "dance1", "dance2", "stand"]
+    assert d.current_action is None
+
+
+def test_pushing_the_stick_cancels_a_move(clock):
+    d = RobotDriver(None)
+    d.crawler = FramedCrawler(d, on_step=lambda n: n == 2 and d.drive(0.0, 1.0))
+    d._run_action("dance")
+    assert d.crawler.steps == ["dance0", "dance1", "stand"]
+
+
+def test_tiny_stick_drift_does_not_cancel(clock):
+    d = RobotDriver(None)
+    d.crawler = FramedCrawler(d, on_step=lambda n: n == 2 and d.drive(0.05, 0.1))
+    d._run_action("dance")
+    assert len(d.crawler.steps) == 10
+
+
+def test_different_move_cancels_and_queues(clock):
+    d = RobotDriver(None)
+    d.crawler = FramedCrawler(d, on_step=lambda n: n == 2 and d.action("wave"))
+    d._run_action("dance")
+    assert d.crawler.steps == ["dance0", "dance1", "stand"]
+    assert d.actions.get_nowait() == "wave"
+
+
+def test_unknown_move_is_skipped(clock, capsys):
+    d = RobotDriver(None)
+    d.crawler = FramedCrawler(d)
+    d._run_action("moonwalk")
+    assert d.crawler.steps == []
+    assert "moonwalk" in capsys.readouterr().out
