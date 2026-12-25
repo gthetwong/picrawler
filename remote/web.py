@@ -11,6 +11,7 @@ Endpoints:
   GET  /status   JSON: battery, controller, driver state
   POST /drive    {"x": -1..1, "y": -1..1}
   POST /action   {"name": "wave"}
+  POST /sound    {"name": "happy"}
 """
 
 import json
@@ -54,7 +55,16 @@ def parse_action(body):
     return name
 
 
-def make_handler(driver, gamepad=None, battery=None, camera=True):
+def parse_name(body):
+    """Return the "name" string from a JSON body, or raise ValueError."""
+    data = json.loads(body)
+    name = data.get("name") if isinstance(data, dict) else None
+    if not isinstance(name, str):
+        raise ValueError("expected a name")
+    return name
+
+
+def make_handler(driver, gamepad=None, battery=None, camera=True, sounds=None):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
             pass  # /drive arrives 10x a second; keep the terminal quiet
@@ -95,6 +105,8 @@ def make_handler(driver, gamepad=None, battery=None, camera=True):
                     driver.drive(*parse_drive(body))
                 elif self.path == "/action":
                     driver.action(parse_action(body))
+                elif self.path == "/sound" and sounds is not None:
+                    sounds.play(parse_name(body))  # unknown name -> ValueError
                 else:
                     return self._json(404, {"error": "not found"})
             except ValueError as e:  # json.JSONDecodeError is a ValueError
@@ -115,6 +127,7 @@ def make_handler(driver, gamepad=None, battery=None, camera=True):
                 if gamepad and gamepad.connected
                 else None,
                 "camera": camera,
+                "sounds": sounds.names if sounds is not None else [],
                 **driver.status(),
             }
 

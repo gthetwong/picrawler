@@ -22,6 +22,24 @@ BUTTON_ACTIONS = {
     "BTN_START": "stop",  # Options: cancel the current move
 }
 
+# Buttons / D-pad -> sound effects. Same layout as the web page.
+BUTTON_SOUNDS = {
+    "BTN_TL2": "battle",  # L2
+    "BTN_TR2": "warning",  # R2
+    # Some drivers report the D-pad as buttons...
+    "BTN_DPAD_UP": "happy",
+    "BTN_DPAD_DOWN": "depress",
+    "BTN_DPAD_LEFT": "talk1",
+    "BTN_DPAD_RIGHT": "bell",
+}
+# ...and the PlayStation driver reports it as a "hat" axis that reads -1/0/1.
+HAT_SOUNDS = {
+    ("ABS_HAT0Y", -1): "happy",  # up
+    ("ABS_HAT0Y", 1): "depress",  # down
+    ("ABS_HAT0X", -1): "talk1",  # left
+    ("ABS_HAT0X", 1): "bell",  # right
+}
+
 RESEND_EVERY = 0.1
 ACTIVE = 0.1  # below this the stick counts as "let go"
 
@@ -33,6 +51,20 @@ def normalize(value, lo, hi):
     if half == 0:
         return 0.0
     return max(-1.0, min(1.0, (value - mid) / half))
+
+
+def button_command(names):
+    """What a button press does: ("action", name), ("sound", name) or None.
+
+    evdev can give a button several names (e.g. BTN_SOUTH is also BTN_A),
+    so `names` is a list and the first one we recognise wins.
+    """
+    for n in names:
+        if n in BUTTON_ACTIONS:
+            return ("action", BUTTON_ACTIONS[n])
+        if n in BUTTON_SOUNDS:
+            return ("sound", BUTTON_SOUNDS[n])
+    return None
 
 
 def find_controller(evdev):
@@ -52,8 +84,9 @@ def find_controller(evdev):
 
 
 class GamepadReader:
-    def __init__(self, driver):
+    def __init__(self, driver, sounds=None):
         self.driver = driver
+        self.sounds = sounds
         self.connected = False
         self.name = None
         self.stop_event = threading.Event()
@@ -107,6 +140,11 @@ class GamepadReader:
                         x = normalize(ev.value, rx.min, rx.max)
                     elif ev.type == ecodes.EV_ABS and ev.code == ecodes.ABS_Y:
                         y = -normalize(ev.value, ry.min, ry.max)  # up is 0 on the stick
+                    elif ev.type == ecodes.EV_ABS and ev.value != 0:
+                        axis = ecodes.ABS.get(ev.code)
+                        sound = HAT_SOUNDS.get((axis, ev.value))
+                        if sound:
+                            self._play(sound)
                     elif ev.type == ecodes.EV_KEY and ev.value == 1:  # 1 = press
                         self._button(ecodes, ev.code)
             # Only talk while the stick is pushed (plus one "stop" on release),
@@ -124,8 +162,18 @@ class GamepadReader:
         names = ecodes.BTN.get(code) or ecodes.KEY.get(code) or str(code)
         if isinstance(names, str):
             names = [names]
-        for n in names:
-            if n in BUTTON_ACTIONS:
-                self.driver.action(BUTTON_ACTIONS[n])
-                return
-        print(f"[gamepad] unmapped button: {names}")
+        command = button_command(names)
+        if command is None:
+            print(f"[gamepad] unmapped button: {names}")
+        elif command[0] == "action":
+            self.driver.action(command[1])
+        else:
+            self._play(command[1])
+
+    def _play(self, name):
+        if self.sounds is None:
+            return
+        try:
+            self.sounds.play(name)
+        except ValueError as e:
+            print(f"[gamepad] {e}")

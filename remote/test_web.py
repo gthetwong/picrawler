@@ -101,3 +101,32 @@ def test_http_video_without_camera_is_503(server):
     with pytest.raises(urllib.error.HTTPError) as e:
         urllib.request.urlopen(base + "/video?123", timeout=5)
     assert e.value.code == 503
+
+
+class FakeSounds:
+    def __init__(self):
+        self.names = ["bell", "happy"]
+        self.played = []
+
+    def play(self, name):
+        if name not in self.names:
+            raise ValueError(name)
+        self.played.append(name)
+
+
+def test_http_sound(tmp_path):
+    driver, sounds = FakeDriver(), FakeSounds()
+    srv = make_server(driver, port=0, camera=False, sounds=sounds)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        post(base + "/sound", {"name": "happy"})
+        with pytest.raises(urllib.error.HTTPError) as e:
+            post(base + "/sound", {"name": "airhorn"})
+        assert e.value.code == 400
+        status = json.load(urllib.request.urlopen(base + "/status", timeout=5))
+        assert status["sounds"] == ["bell", "happy"]
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    assert sounds.played == ["happy"]

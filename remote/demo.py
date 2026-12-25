@@ -16,6 +16,7 @@ import socket
 
 from driver import RobotDriver
 from gamepad import GamepadReader
+from sounds import SoundPlayer
 from web import make_server
 
 # The Pi runs the old picrawler 0.0.1 / robot_hat 1.1.0, which needs an explicit
@@ -65,9 +66,11 @@ def main():
     driver.start()
 
     camera = None if args.no_camera else start_camera()
+    sounds = SoundPlayer()
+    print(f"[sound] {len(sounds.names)} sounds: {', '.join(sounds.names)}")
     gamepad = None
     if not args.no_gamepad:
-        gamepad = GamepadReader(driver)
+        gamepad = GamepadReader(driver, sounds=sounds)
         if not gamepad.start():
             gamepad = None
 
@@ -77,6 +80,7 @@ def main():
         gamepad=gamepad,
         battery=make_battery_reader(),
         camera=camera is not None,
+        sounds=sounds,
     )
     host = socket.gethostname()
     print(f"\nPiCrawler remote ready: http://{host}.local:{args.port}")
@@ -92,6 +96,7 @@ def main():
         server.server_close()
         if gamepad:
             gamepad.stop()
+        sounds.stop()
         driver.stop()
         if camera:
             try:
