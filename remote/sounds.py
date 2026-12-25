@@ -15,7 +15,12 @@ SOUND_DIR = Path(__file__).resolve().parent.parent / "examples" / "sounds"
 
 class SoundPlayer:
     def __init__(self, sound_dir=SOUND_DIR, command=("aplay", "-q")):
-        self.files = {p.stem: p for p in sorted(Path(sound_dir).glob("*.wav"))}
+        # Skip empty files: a few in SunFounder's repo (happy, error, talk2) are 0 bytes.
+        self.files = {
+            p.stem: p
+            for p in sorted(Path(sound_dir).glob("*.wav"))
+            if p.stat().st_size > 0
+        }
         self.command = list(command)
         self.current = None
         self.lock = threading.Lock()

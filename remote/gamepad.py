@@ -27,14 +27,14 @@ BUTTON_SOUNDS = {
     "BTN_TL2": "battle",  # L2
     "BTN_TR2": "warning",  # R2
     # Some drivers report the D-pad as buttons...
-    "BTN_DPAD_UP": "happy",
+    "BTN_DPAD_UP": "happy2",
     "BTN_DPAD_DOWN": "depress",
     "BTN_DPAD_LEFT": "talk1",
     "BTN_DPAD_RIGHT": "bell",
 }
 # ...and the PlayStation driver reports it as a "hat" axis that reads -1/0/1.
 HAT_SOUNDS = {
-    ("ABS_HAT0Y", -1): "happy",  # up
+    ("ABS_HAT0Y", -1): "happy2",  # up
     ("ABS_HAT0Y", 1): "depress",  # down
     ("ABS_HAT0X", -1): "talk1",  # left
     ("ABS_HAT0X", 1): "bell",  # right

@@ -9,11 +9,12 @@ from sounds import SoundPlayer
 @pytest.fixture
 def sound_dir(tmp_path):
     for name in ("happy", "bell"):
-        (tmp_path / f"{name}.wav").write_bytes(b"")
+        (tmp_path / f"{name}.wav").write_bytes(b"RIFF")
+    (tmp_path / "empty.wav").write_bytes(b"")  # like SunFounder's 0-byte files
     return tmp_path
 
 
-def test_lists_wav_files_by_name(sound_dir):
+def test_lists_wav_files_by_name_skipping_empty_ones(sound_dir):
     assert SoundPlayer(sound_dir).names == ["bell", "happy"]
 
 
@@ -41,7 +42,7 @@ def test_missing_player_program_does_not_crash(sound_dir, capsys):
 
 def test_real_sound_folder_has_the_mapped_sounds():
     names = set(SoundPlayer().names)
-    assert {"happy", "depress", "talk1", "bell", "battle", "warning"} <= names
+    assert {"happy2", "depress", "talk1", "bell", "battle", "warning"} <= names
 
 
 # --- controller mapping ---
@@ -53,7 +54,7 @@ def test_real_sound_folder_has_the_mapped_sounds():
         (["BTN_NORTH", "BTN_X"], ("action", "wave")),
         (["BTN_START"], ("action", "stop")),
         (["BTN_TL2"], ("sound", "battle")),
-        (["BTN_DPAD_UP"], ("sound", "happy")),
+        (["BTN_DPAD_UP"], ("sound", "happy2")),
         (["BTN_THUMBL"], None),
     ],
 )
@@ -62,5 +63,5 @@ def test_button_command(names, expected):
 
 
 def test_dpad_hat_directions():
-    assert HAT_SOUNDS[("ABS_HAT0Y", -1)] == "happy"
+    assert HAT_SOUNDS[("ABS_HAT0Y", -1)] == "happy2"
     assert HAT_SOUNDS[("ABS_HAT0X", 1)] == "bell"
